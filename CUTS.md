@@ -18,6 +18,6 @@
 | 10 | 版本戳未登记 | `rds/cuts/cut_10_version_stamp.py` | 未接线 |
 | 11 | 组序超窗 | `rds/cuts/cut_11_seq_window.py` | 未接线 |
 | 12 | 双通路争用 | `rds/cuts/cut_12_path_contest.py` | 未接线 |
-| 13 | 入轨日志半写 | `rds/cuts/cut_13_log_half.py` | 未接线 |
+| 13 | 入轨日志半写 | `rds/cuts/cut_13_log_half.py` | 已接线（乙路径：缺块丁截断半帧剥离进废组匣，同批合规组照常入正式册，两册独立） |
 | 14 | 功率板越阈假绿 | `rds/cuts/cut_14_power_mask.py` | 未接线 |
 | 15 | 废组匣混读假绿 | `rds/cuts/cut_15_waste_mix.py` | 未接线 |

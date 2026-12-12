@@ -36,6 +36,7 @@ class PreviewGroup:
                 [Reason(exc.code, exc.text)],
                 normalized=str(extra.get("normalized") or normalized),
                 uecp=extra.get("uecp"),
+                truncation=_truncation_view(extra),
             )
         reading = self.codec.interpret(group)
         reasons = list(reading["reasons"])
@@ -93,6 +94,7 @@ class PreviewGroup:
                 "ps_pair": reading["ps_pair"],
                 "radiotext": reading["radiotext"],
                 "clock": reading["clock"],
+                "truncation": None,
             }
         )
         payload["power"] = needle_view
@@ -100,7 +102,32 @@ class PreviewGroup:
         return payload
 
 
-def _blank(reasons: list[Reason], normalized: str = "", uecp: dict | None = None, parsed: bool = False) -> dict:
+def _truncation_view(extra: dict) -> dict | None:
+    """把编解码层的截断证据整理成前端能直接画的残缺块视图。"""
+    if not extra or not extra.get("truncated"):
+        return None
+    present = int(extra.get("present_blocks") or 0)
+    missing_d = bool(extra.get("missing_block_d"))
+    names = ["A", "B", "C", "D"]
+    blocks = []
+    for index, name in enumerate(names):
+        state = "present" if index < present else ("missing" if name == "D" and missing_d else "absent")
+        blocks.append({"name": name, "state": state})
+    return {
+        "truncated": True,
+        "missing_block_d": missing_d,
+        "present_blocks": present,
+        "blocks": blocks,
+    }
+
+
+def _blank(
+    reasons: list[Reason],
+    normalized: str = "",
+    uecp: dict | None = None,
+    parsed: bool = False,
+    truncation: dict | None = None,
+) -> dict:
     return {
         "parsed": parsed,
         "airable": False,
@@ -131,4 +158,5 @@ def _blank(reasons: list[Reason], normalized: str = "", uecp: dict | None = None
         "clock": None,
         "uecp": uecp,
         "power": None,
+        "truncation": truncation,
     }

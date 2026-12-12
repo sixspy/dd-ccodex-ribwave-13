@@ -189,9 +189,39 @@ textarea { min-height: 96px; resize: vertical; }
 }
 .block.ok { border-top: 3px solid var(--teal); }
 .block.bad { border-top: 3px solid var(--coral); }
+.block.missing {
+  border-top: 3px solid var(--coral);
+  border-style: dashed;
+  opacity: 0.85;
+}
+.block.missing .name, .block.missing .hex { color: var(--coral); }
 .block .name { color: var(--teal); font-size: 13px; }
 .hex { font-size: 18px; margin: 6px 0; }
 .tiny { color: var(--muted); font-size: 12px; line-height: 1.4; }
+
+.trunc-banner {
+  margin: 10px 14px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--coral);
+  border-left-width: 4px;
+  border-radius: 10px;
+  background: rgba(224, 122, 98, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.trunc-banner strong { color: var(--coral); font-size: 14px; }
+.trunc-banner span { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.scrap-card.trunc { border-left: 3px solid var(--coral); }
+.scrap-card .trunc-tag {
+  display: inline-block;
+  color: var(--coral);
+  font-size: 12px;
+  border: 1px solid var(--coral);
+  border-radius: 999px;
+  padding: 0 7px;
+  margin-bottom: 4px;
+}
 
 .needle {
   margin: 0 12px 10px;

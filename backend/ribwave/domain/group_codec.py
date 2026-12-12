@@ -22,6 +22,15 @@ from ribwave.domain.crc16 import RdsCheckword
 from ribwave.domain.models import BlockReport, RdsGroup, Reason
 from ribwave.domain.pty_names import pty_name
 from ribwave.domain.radiotext import read_radiotext, text_fields
+from ribwave.domain.truncation import (
+    ATTACHED_28_LEN,
+    ATTACHED_32_LEN,
+    INFO_ONLY_LEN,
+    TRUNC_CODE,
+    TRUNC_TEXT,
+    inspect_length,
+    looks_like_padded_block_d,
+)
 from ribwave.domain.uecp_frame import MEC_PI, UecpError, parse_frame
 
 
@@ -53,18 +62,34 @@ class GroupCodec:
             raise CodecError("HEX_GARBAGE", "报文是空的")
         if any(char not in "0123456789ABCDEF" for char in normalized):
             raise CodecError("HEX_GARBAGE", "十六进制里有读不断的字符", {"normalized": normalized})
-        if len(normalized) == 16:
-            return self._parse_rds(normalized)
+        if len(normalized) == INFO_ONLY_LEN:
+            return self._parse_info_words(normalized)
         if normalized.startswith("FE"):
             try:
                 return self._parse_uecp(normalized)
             except CodecError as exc:
-                if len(normalized) in (28, 32) and exc.code != "UECP_CRC":
+                # UECP 外壳对不上、又正好是整四块时，退回普通 RDS 解析；
+                # 截断半帧不得借这条路重解释成补零的四块。
+                if len(normalized) in (ATTACHED_28_LEN, ATTACHED_32_LEN) and exc.code != "UECP_CRC":
                     return self._parse_rds(normalized)
+                truncation = inspect_length(normalized)
+                if truncation is not None:
+                    raise CodecError(
+                        truncation.reason_code,
+                        truncation.reason_text,
+                        truncation.as_extra(normalized),
+                    ) from exc
                 raise
-        if len(normalized) in (28, 32):
+        truncation = inspect_length(normalized)
+        if truncation is not None:
+            raise CodecError(
+                truncation.reason_code,
+                truncation.reason_text,
+                truncation.as_extra(normalized),
+            )
+        if len(normalized) in (ATTACHED_28_LEN, ATTACHED_32_LEN):
             return self._parse_rds(normalized)
-        if len(normalized) < 16:
+        if len(normalized) < INFO_ONLY_LEN:
             raise CodecError("SHORT_GROUP", "不足四块，组不起来", {"normalized": normalized})
         raise CodecError("HEX_GARBAGE", "长度对不上四块，也不是 UECP 帧", {"normalized": normalized})
 
@@ -209,15 +234,23 @@ class GroupCodec:
             "pty_name": pty_name(group.pty),
         }
 
-    def _parse_rds(self, normalized: str) -> RdsGroup:
-        if len(normalized) == 16:
-            words = tuple(int(normalized[index : index + 4], 16) for index in range(0, 16, 4))
-            version = "B" if (words[1] >> 11) & 1 else "A"
-            checks = tuple(
-                self.check.checkword(words[index], self.check.block_name(index, version)) for index in range(4)
+    def _parse_info_words(self, normalized: str) -> RdsGroup:
+        """16 字符四块信息字，校验由台内现算，并堵住缺块丁的零填充冒充。"""
+        words = tuple(int(normalized[index : index + 4], 16) for index in range(0, 16, 4))
+        if looks_like_padded_block_d(words):
+            raise CodecError(
+                TRUNC_CODE,
+                TRUNC_TEXT,
+                {"normalized": normalized, "present_blocks": 3, "missing_block_d": True, "truncated": True},
             )
-            return self._assemble(words, checks, "computed", None)
-        if len(normalized) == 28:
+        version = "B" if (words[1] >> 11) & 1 else "A"
+        checks = tuple(
+            self.check.checkword(words[index], self.check.block_name(index, version)) for index in range(4)
+        )
+        return self._assemble(words, checks, "computed", None)
+
+    def _parse_rds(self, normalized: str) -> RdsGroup:
+        if len(normalized) == ATTACHED_28_LEN:
             words_list: list[int] = []
             checks_list: list[int] = []
             for index in range(4):

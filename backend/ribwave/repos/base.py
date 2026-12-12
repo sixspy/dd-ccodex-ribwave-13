@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 from pathlib import Path
 
 SCHEMA = """
@@ -109,16 +110,45 @@ def row_dict(row: sqlite3.Row | None) -> dict | None:
 
 
 class DeskConnection:
+    # 每个库文件只建一次表：高并发推进时不必让每笔连接都重跑整套
+    # CREATE TABLE/INDEX，把写锁内的开销压到最小。
+    _schema_locks: dict[str, threading.Lock] = {}
+    _schema_ready: set[str] = set()
+    _registry_lock = threading.Lock()
+
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
         self._con: sqlite3.Connection | None = None
+        self._schema_key = str(self.path.resolve())
+
+    @classmethod
+    def _lock_for(cls, key: str) -> threading.Lock:
+        with cls._registry_lock:
+            lock = cls._schema_locks.get(key)
+            if lock is None:
+                lock = threading.Lock()
+                cls._schema_locks[key] = lock
+            return lock
+
+    def _ensure_schema(self, con: sqlite3.Connection) -> None:
+        if self._schema_key in self._schema_ready:
+            return
+        with self._lock_for(self._schema_key):
+            if self._schema_key not in self._schema_ready:
+                con.executescript(SCHEMA)
+                self._schema_ready.add(self._schema_key)
 
     def __enter__(self) -> DeskConnection:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._con = sqlite3.connect(self.path)
+        self._con = sqlite3.connect(self.path, timeout=30.0)
         self._con.row_factory = sqlite3.Row
+        # WAL 让推进（写）和看板（读）不互相挡；busy_timeout 让并发写入
+        # 排队等锁而不是立刻抛 database is locked，压测下进程不崩。
+        self._con.execute("PRAGMA journal_mode = WAL")
+        self._con.execute("PRAGMA busy_timeout = 30000")
+        self._con.execute("PRAGMA synchronous = NORMAL")
         self._con.execute("PRAGMA foreign_keys = ON")
-        self._con.executescript(SCHEMA)
+        self._ensure_schema(self._con)
         return self
 
     def __exit__(self, exc_type, exc, tb) -> bool:

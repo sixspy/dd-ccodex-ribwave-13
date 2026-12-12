@@ -13,6 +13,9 @@ window.BlockDeck = {
     blocks() {
       return (this.preview && this.preview.blocks) || [];
     },
+    truncation() {
+      return (this.preview && this.preview.truncation) || null;
+    },
     afText() {
       const rows = (this.preview && this.preview.af) || [];
       if (!rows.length) return "这组没有交替频率";
@@ -45,9 +48,14 @@ window.BlockDeck = {
           <button v-if="showPush" class="primary" type="button" :disabled="busy" @click="$emit('push')">送入播出</button>
         </div>
       </div>
+      <div class="trunc-banner" v-if="truncation">
+        <strong>四块截断半帧 · 禁出完整正式</strong>
+        <span>已解出 {{ truncation.present_blocks }} 块，块丁（节目名与组字段）整段缺失，
+          只进废组匣留证，不补零、不入正式播出册。</span>
+      </div>
       <div class="summary" v-if="preview">
         <div>
-          <b>{{ preview.group_code || '未解出' }}</b>
+          <b>{{ truncation ? '截断未解齐' : (preview.group_code || '未解出') }}</b>
           <span v-if="preview.pi_hex"> · {{ preview.pi_hex }} {{ preview.call_name }}</span>
           <span v-if="preview.pty_name"> · {{ preview.pty_name }}</span>
         </div>
@@ -62,7 +70,19 @@ window.BlockDeck = {
           <li v-for="(reason, index) in preview.reasons" :key="index">{{ reason.text }}</li>
         </ul>
       </div>
-      <div class="blocks" v-if="showBlocks">
+      <div class="blocks" v-if="truncation">
+        <article
+          v-for="block in truncation.blocks"
+          :key="block.name"
+          class="block"
+          :class="block.state === 'present' ? 'ok' : 'missing'"
+        >
+          <div class="name">块 {{ block.name }}</div>
+          <div class="hex">{{ block.state === 'present' ? '已解出' : '缺失' }}</div>
+          <div class="tiny">{{ block.state === 'missing' ? '块丁载荷字节未到，禁止补零冒充' : '带号勉强解出，先留证' }}</div>
+        </article>
+      </div>
+      <div class="blocks" v-else-if="showBlocks">
         <article v-for="block in blocks" :key="block.name" class="block" :class="block.ok ? 'ok' : 'bad'">
           <div class="name">块 {{ block.name }}</div>
           <div class="hex">{{ block.info_hex }}</div>

@@ -62,7 +62,13 @@ window.MeterRail = {
       <section class="rail-block">
         <header class="rail-head"><h2>废组匣</h2></header>
         <div class="rail-scroll">
-          <article v-for="ticket in scrap" :key="ticket.id" class="scrap-card">
+          <article
+            v-for="ticket in scrap"
+            :key="ticket.id"
+            class="scrap-card"
+            :class="{ trunc: ticket.reason_code === 'TRUNC_BLOCK_D' }"
+          >
+            <span v-if="ticket.reason_code === 'TRUNC_BLOCK_D'" class="trunc-tag">四块截断半帧 · 缺块丁</span>
             <strong>{{ ticket.reel_no || ('带轴 ' + ticket.reel_id) }}</strong>
             <span class="ps">{{ ticket.reason_text }}</span>
           </article>
